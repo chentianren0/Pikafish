@@ -151,7 +151,7 @@ class Position {
     // Other properties of the position
     Color    side_to_move() const;
     int      game_ply() const;
-    bool     rule_judge(Value& result, int ply = 0);
+    bool     rule_judge(Value& result, int ply = 0, RuleJudgeRule* rule = nullptr);
     int      rule40_count() const;
     uint16_t chased(Color c);
     Value    major_material(Color c) const;
@@ -179,7 +179,7 @@ class Position {
     void                  move_piece(Square from, Square to);
     std::pair<Piece, int> do_move(Move m);
     void                  undo_move(Move m, Piece captured, int id = 0);
-    Value                 detect_chases(int d, int ply = 0);
+    Value                 detect_chases(int d, int ply = 0, bool* chasing = nullptr);
     bool                  chase_legal(Move m) const;
 
     template<bool AfterMove>

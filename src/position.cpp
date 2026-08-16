@@ -1070,8 +1070,13 @@ uint16_t Position::chased(Color c) {
 }
 
 
-// Detects chases from state st - d to state st
-Value Position::detect_chases(int d, int ply) {
+// Detects chases from state st - d to state st. The optional 'chasing' out-parameter
+// reports whether any side was found chasing, which the returned value cannot tell:
+// no chase and a mutual chase both score VALUE_DRAW.
+Value Position::detect_chases(int d, int ply, bool* chasing) {
+
+    if (chasing)
+        *chasing = false;
 
     // Grant each piece on board a unique id for each side
     int whiteId = 0;
@@ -1105,6 +1110,9 @@ Value Position::detect_chases(int d, int ply) {
         }
     }
 
+    if (chasing)
+        *chasing = chase[us] || chase[them];
+
     return bool(chase[us]) ^ bool(chase[them]) ? chase[us] ? mated_in(ply) : mate_in(ply)
                                                : VALUE_DRAW;
 }
@@ -1112,7 +1120,13 @@ Value Position::detect_chases(int d, int ply) {
 
 // Tests whether the position may end the game by rule 60, insufficient material, draw repetition,
 // perpetual check repetition or perpetual chase repetition that allows a player to claim a game result.
-bool Position::rule_judge(Value& result, int ply) {
+// The optional 'rule' out-parameter names the rule that produced 'result'. It only reports and never
+// judges, and it follows 'result' exactly: it is left RULE_JUDGE_NONE when 'result' is untouched, and
+// it is written for the 2 fold value this function reports while still returning false.
+bool Position::rule_judge(Value& result, int ply, RuleJudgeRule* rule) {
+
+    if (rule)
+        *rule = RULE_JUDGE_NONE;
 
     int end = std::min(st->rule40, st->pliesFromNull);
 
@@ -1139,11 +1153,20 @@ bool Position::rule_judge(Value& result, int ply) {
                     memcpy((void*) &rollback, (const void*) this, offsetof(Position, filter));
 
                     // Chasing detection
-                    result = rollback.detect_chases(i, ply);
+                    bool chasing = false;
+                    result       = rollback.detect_chases(i, ply, &chasing);
+
+                    if (rule)
+                        *rule = chasing ? RULE_JUDGE_PERPETUAL_CHASE : RULE_JUDGE_REPETITION;
                 }
                 else
+                {
                     // Checking detection
                     result = !checkUs ? mate_in(ply) : !checkThem ? mated_in(ply) : VALUE_DRAW;
+
+                    if (rule)
+                        *rule = RULE_JUDGE_PERPETUAL_CHECK;
+                }
 
                 // 3 folds and 2 fold draws can be judged immediately
                 if (result == VALUE_DRAW || cnt == 2)
@@ -1177,6 +1200,8 @@ bool Position::rule_judge(Value& result, int ply) {
     if (st->rule40 >= 80)
     {
         result = MoveList<LEGAL>(*this).size() ? VALUE_DRAW : mated_in(ply);
+        if (rule)
+            *rule = RULE_JUDGE_RULE40;
         return true;
     }
 
